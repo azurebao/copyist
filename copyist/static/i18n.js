@@ -2,6 +2,19 @@
 // Interface text in English and Simplified Chinese. Add a language by adding a dictionary.
 window.I18N = (() => {
   const en = {
+    'table.pageNumber': 'Page no.',
+    'welcome.placeholderWin': 'Folder path, e.g. C:\\Users\\me\\Archive photos',
+    'lang.add': 'Add an OCR language', 'lang.download': 'Download', 'lang.downloading': 'Downloading…', 'lang.downloaded': '{0} is ready',
+    'lang.addHelp': 'Downloads the language model from the Tesseract project on GitHub (a few MB) and keeps it with Copyist\'s settings. Nothing else is sent.',
+    'pn.title': 'Printed page number', 'pn.placeholder': 'e.g. 12', 'pn.confirmed': 'confirmed', 'pn.clear': 'suggested, clear evidence', 'pn.unsure': 'suggested, not sure',
+    'pn.suggestedClear': 'Suggested: {0} (read clearly in the margin)', 'pn.suggestedUnsure': 'Suggested: {0} (not sure; compare with the picture)',
+    'pn.inText': 'also in the transcription', 'pn.none': 'No page number found.', 'pn.unavailable': 'Page numbers need Tesseract.',
+    'pn.saved': 'Page number saved', 'pn.cleared': 'Page number cleared',
+    'pn.orderTitle': 'Page order', 'pn.gap': 'Page {0} may be missing between', 'pn.repeat': 'Page {0} appears twice:',
+    'pn.noIssues': 'No gaps or repeats found in the page numbers.',
+    'pn.orderHelp': 'Checked from confirmed page numbers and clear suggestions, in folder order and within each archive reference. A number lower than the one before is taken as the start of a new document.',
+    'pn.acceptAll': 'Confirm all {0} clear suggestions', 'pn.accepted': '{0} page numbers confirmed',
+    'set.detectPn': 'Look for printed page numbers', 'set.detectPnHelp': 'Reads the top and bottom margins of each page. Needs Tesseract; adds about a second per page.',
     'nav.read': 'Read', 'nav.check': 'Check', 'nav.fix': 'Fix', 'nav.library': 'Library', 'nav.settings': 'Settings',
     'pick.none': 'No folder open', 'pick.open': 'Open another folder…',
     'save': 'Save', 'cancel': 'Cancel', 'close': 'Close', 'page': 'page {0}',
@@ -89,6 +102,19 @@ window.I18N = (() => {
     'set.about': 'About', 'set.uiLanguage': 'Interface language', 'set.langCount': '{0} languages', 'set.heic': 'iPhone photos (HEIC)', 'set.recheck': 'Check again',
   };
   const zh = {
+    'table.pageNumber': '页码',
+    'welcome.placeholderWin': '文件夹路径，例如 C:\\Users\\me\\档案照片',
+    'lang.add': '添加识别语言', 'lang.download': '下载', 'lang.downloading': '正在下载…', 'lang.downloaded': '{0} 可以用了',
+    'lang.addHelp': '从 GitHub 上的 Tesseract 项目下载语言模型（几 MB），和 Copyist 的设置放在一起。不会发送任何其他东西。',
+    'pn.title': '页码', 'pn.placeholder': '例如 12', 'pn.confirmed': '已确认', 'pn.clear': '建议，依据清楚', 'pn.unsure': '建议，不太确定',
+    'pn.suggestedClear': '建议：{0}（页边读得很清楚）', 'pn.suggestedUnsure': '建议：{0}（不太确定，请对照原图）',
+    'pn.inText': '文字稿里也有', 'pn.none': '没有找到页码。', 'pn.unavailable': '识别页码需要 Tesseract。',
+    'pn.saved': '页码已保存', 'pn.cleared': '页码已清除',
+    'pn.orderTitle': '页码顺序', 'pn.gap': '可能缺第 {0} 页，位置在', 'pn.repeat': '第 {0} 页出现了两次：',
+    'pn.noIssues': '页码没有发现跳号或重复。',
+    'pn.orderHelp': '根据已确认的页码和依据清楚的建议，按文件夹顺序、在同一个档号内检查。页码比前一页小，视为新文件的开始。',
+    'pn.acceptAll': '确认全部 {0} 个依据清楚的页码建议', 'pn.accepted': '已确认 {0} 个页码',
+    'set.detectPn': '识别页码', 'set.detectPnHelp': '读取每页上下页边的页码。需要 Tesseract，每页大约多花一秒。',
     'nav.read': '识别', 'nav.check': '核对', 'nav.fix': '补录', 'nav.library': '资料库', 'nav.settings': '设置',
     'pick.none': '未打开文件夹', 'pick.open': '打开其他文件夹…',
     'save': '保存', 'cancel': '取消', 'close': '关闭', 'page': '第 {0} 页',
@@ -226,6 +252,8 @@ window.I18N = (() => {
     'No rows with a reference were found': '没有找到带档号的行。',
     'Choose at least one OCR language': '至少选择一种识别语言。',
     'That result is not available': '这个结果已经没有了。',
+    'Unknown OCR language': '不认识这种识别语言。',
+    'A page number may contain only digits, letters (e.g. 12a, xiv) and dashes': '页码只能包含数字、字母（如 12a、xiv）和连字符。',
   };
   const serverPrefixZh = [
     ['These OCR languages are not installed: ', '这些识别语言没有安装：'],
@@ -234,6 +262,8 @@ window.I18N = (() => {
     ['The service rejected the request: ', '服务拒绝了请求：'],
     ['The service had an internal error', '服务内部出错'],
     ['Model: ', '模型：'],
+    ['Could not download the language: ', '语言下载失败：'],
+    ['OCR language not installed: ', '没有安装这种识别语言：'],
   ];
   function serverText(message) {
     if (lang !== 'zh' || !message) return message;

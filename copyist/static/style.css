@@ -184,3 +184,8 @@ ul.reasons { margin: 0; padding-left: 18px; color: var(--warn); }
 .modes label { display: flex; gap: 8px; align-items: flex-start; padding: 8px 10px; border: 1px solid var(--line); border-radius: 6px; cursor: pointer; }
 .modes label.on { border-color: var(--accent); background: var(--accent-soft); }
 .modes .d { font-size: 12px; color: var(--muted); }
+
+.chip.pn { background: var(--new-soft); color: var(--ink); font-family: var(--mono); }
+.chip.pn.suggested { background: transparent; border: 1px dashed var(--line); color: var(--muted); }
+.chip.pn.suggested.clear { border-color: var(--ok); color: var(--ok); }
+img.witness { max-height: 60px; border: 1px solid var(--line); border-radius: 4px; background: #fff; }

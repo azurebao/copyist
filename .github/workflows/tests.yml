@@ -2,10 +2,13 @@ name: tests
 on:
   push:
   pull_request:
+  workflow_dispatch:
 permissions:
   contents: read
+
 jobs:
-  test:
+  unit:
+    name: unit tests (${{ matrix.os }}, Python ${{ matrix.python }})
     strategy:
       fail-fast: false
       matrix:
@@ -28,6 +31,73 @@ jobs:
         run: choco install tesseract -y --no-progress
       - run: python -m pip install -e .
       - run: python -m unittest discover -s tests -t . -v
-      - name: Installer syntax
-        if: runner.os != 'Windows'
-        run: sh -n install.sh
+
+  windows-install:
+    name: Windows installer and browser walk-through
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Run install.ps1 from this checkout
+        shell: powershell
+        env:
+          COPYIST_PACKAGE: ${{ github.workspace }}
+          COPYIST_HOME: ${{ runner.temp }}\Copyist
+        run: |
+          powershell -ExecutionPolicy Bypass -File install.ps1
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Installed command and shortcuts
+        shell: powershell
+        run: |
+          $exe = "${{ runner.temp }}\Copyist\venv\Scripts\copyist.exe"
+          & $exe --version
+          & $exe doctor
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          if (-not (Test-Path ([Environment]::GetFolderPath("Desktop") + "\Copyist.lnk"))) { throw "No desktop shortcut" }
+      - name: Browser walk-through with the installed copy
+        shell: powershell
+        run: |
+          $py = "${{ runner.temp }}\Copyist\venv\Scripts\python.exe"
+          & $py -m pip install --quiet playwright
+          & $py -m playwright install chromium
+          & $py tests\e2e_browser.py "${{ runner.temp }}\shots"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: windows-screenshots
+          path: ${{ runner.temp }}\shots
+
+  unix-install:
+    name: ${{ matrix.os }} installer and browser walk-through
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Run install.sh from this checkout
+        env:
+          COPYIST_PACKAGE: ${{ github.workspace }}
+          COPYIST_HOME: ${{ runner.temp }}/copyist
+          COPYIST_BIN_DIR: ${{ runner.temp }}/bin
+          COPYIST_ALL_LANGUAGES: "no"
+        run: |
+          mkdir -p "$RUNNER_TEMP/bin"
+          sh install.sh < /dev/null
+          "$RUNNER_TEMP/bin/copyist" --version
+      - name: Browser walk-through with the installed copy
+        run: |
+          py="$RUNNER_TEMP/copyist/venv/bin/python"
+          "$py" -m pip install --quiet playwright
+          "$py" -m playwright install --with-deps chromium
+          mkdir -p "$RUNNER_TEMP/shots"
+          "$py" tests/e2e_browser.py "$RUNNER_TEMP/shots"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ${{ matrix.os }}-screenshots
+          path: ${{ runner.temp }}/shots

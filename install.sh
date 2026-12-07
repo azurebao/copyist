@@ -46,8 +46,8 @@ if [ "$OS" = "Darwin" ]; then
   else
     note "Tesseract is already installed."
   fi
-  if ! brew list tesseract-lang >/dev/null 2>&1; then
-    if ask "Install all ~160 OCR languages (about 690 MB)? Otherwise only English is available. [Y/n]" y; then
+  if ! brew list tesseract-lang >/dev/null 2>&1 && [ "${COPYIST_ALL_LANGUAGES:-ask}" != "no" ]; then
+    if [ "${COPYIST_ALL_LANGUAGES:-ask}" = "yes" ] || ask "Install all ~160 OCR languages (about 690 MB)? Otherwise English only; you can add single languages later in Settings. [Y/n]" y; then
       brew install tesseract-lang
     fi
   fi

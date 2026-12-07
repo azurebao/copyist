@@ -1,7 +1,9 @@
 """Process one image or PDF page: Tesseract, then (optionally) a model, then files."""
 from __future__ import annotations
 
-from . import images, llm, references, tesseract
+import hashlib
+
+from . import images, llm, pagenumbers, references, tesseract
 from .project import HUMAN_STATES, body_hash, now
 
 
@@ -77,6 +79,8 @@ def process(project, item_id, settings, *, mode=None, languages=None, rotation=N
     if model and model.get("truncated"):
         side["warnings"].append("The model's answer was cut off at its length limit")
 
+    side["page_number"] = _page_number(project, item_id, settings, oriented, text)
+
     engine = "+".join(x for x, used in (("tesseract", bool(tess_text)), ("model", bool(model_text))) if used)
     fields = {"engine": engine, "model": model.get("model") if model_text else None,
               "ocr_language": lang if tess else None,
@@ -114,3 +118,20 @@ def _fail(project, item_id, side, previous, state, message):
             side[key] = previous[key]
     project.write_sidecar(item_id, side)
     return project.summary(project.item(item_id))
+
+
+def _page_number(project, item_id, settings, oriented, text):
+    """Suggest the printed page number, keeping small pictures of what was read."""
+    detected = None
+    if settings.get("detect_page_numbers") and tesseract.find_tesseract():
+        detected = pagenumbers.detect(oriented)
+        key = hashlib.sha1(item_id.encode("utf-8")).hexdigest()[:20]
+        for n, candidate in enumerate(detected.get("candidates", [])[:3]):
+            name = f"{key}-{n}.png"
+            path = project.meta / "witness" / name
+            path.parent.mkdir(parents=True, exist_ok=True)
+            pagenumbers.witness(oriented, candidate["box"]).save(path)
+            candidate["witness"] = name
+    from_text = pagenumbers.from_text(text)
+    value, clear = pagenumbers.suggestion(detected, from_text)
+    return {"detected": detected, "from_text": from_text, "suggested": value, "clear": clear}

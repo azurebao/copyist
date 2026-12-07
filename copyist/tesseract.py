@@ -16,6 +16,17 @@ import tempfile
 import time
 
 OCR_VERSION = "1.0"
+TESSDATA_URL = "https://github.com/tesseract-ocr/tessdata_fast/raw/main/{code}.traineddata"
+LANG_CODE = re.compile(r"^[a-z]{3}(?:_[a-z]+)*$")
+# Languages in tessdata_fast that Copyist offers to download.
+DOWNLOADABLE = sorted(set("""afr amh ara asm aze aze_cyrl bel ben bod bos bre bul cat ceb ces chi_sim chi_sim_vert
+chi_tra chi_tra_vert chr cos cym dan deu deu_latf div dzo ell eng enm epo est eus fao fas fil fin fra frm fry gla gle
+glg grc guj hat heb hin hrv hun hye iku ind isl ita ita_old jav jpn jpn_vert kan kat kat_old kaz khm kir kmr kor lao
+lat lav lit ltz mal mar mkd mlt mon mri msa mya nep nld nor oci ori pan pol por pus que ron rus san sin slk slv snd
+spa spa_old sqi srp srp_latn sun swa swe syr tam tat tel tgk tha tir ton tur uig ukr urd uzb uzb_cyrl vie yid yor""".split()))
+_languages_cache = {}
+# Ask for word boxes directly: the "tsv" config file is missing from a folder of downloaded languages.
+TSV = ("-c", "tessedit_create_tsv=1", "-c", "tessedit_create_txt=0")
 WINDOWS_PATHS = (r"C:\Program Files\Tesseract-OCR\tesseract.exe",
                  r"C:\Program Files (x86)\Tesseract-OCR\tesseract.exe")
 
@@ -63,17 +74,92 @@ def invoke(arguments, timeout=120):
                 "elapsed_seconds": time.perf_counter() - start, "timed_out": False}
 
 
-def engine_info():
+def user_tessdata() -> Path:
+    """Where languages downloaded from inside Copyist are kept."""
+    from .config import config_dir
+    return config_dir() / "tessdata"
+
+
+def languages(refresh=False):
+    """{"system_dir", "system": set, "user": set}: languages Tesseract has, and ones Copyist downloaded."""
+    tess = find_tesseract()
+    if not tess:
+        return {"system_dir": None, "system": set(), "user": set()}
+    if refresh or tess not in _languages_cache:
+        call = invoke([tess, "--list-langs"], timeout=20)
+        lines = (call["stdout"] or "").splitlines()
+        found = re.search(r'"(.+?)"', lines[0]) if lines else None
+        _languages_cache[tess] = (found.group(1) if found else None, {l.strip() for l in lines[1:] if l.strip()})
+    system_dir, system = _languages_cache[tess]
+    folder = user_tessdata()
+    user = {p.stem for p in folder.glob("*.traineddata")} if folder.is_dir() else set()
+    return {"system_dir": system_dir, "system": set(system), "user": user}
+
+
+def tessdata_args(lang: str):
+    """Point Tesseract at Copyist's own language folder when a requested language was downloaded there.
+
+    Tesseract reads from one folder, so languages it already had are copied in beside the downloaded ones.
+    """
+    wanted = [l for l in lang.split("+") if l]
+    info = languages()
+    if all(l in info["system"] for l in wanted):
+        return []
+    folder = user_tessdata()
+    for code in wanted:
+        target = folder / f"{code}.traineddata"
+        if target.is_file():
+            continue
+        source = Path(info["system_dir"] or "") / f"{code}.traineddata"
+        if code in info["system"] and source.is_file():
+            folder.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(source, target)
+        else:
+            raise RuntimeError(f"OCR language not installed: {code}")
+    return ["--tessdata-dir", str(folder)]
+
+
+def download_language(code: str, timeout=120):
+    """Download one language model from the Tesseract project (tessdata_fast) into Copyist's folder."""
+    import urllib.request
+    if not LANG_CODE.fullmatch(code or "") or code not in DOWNLOADABLE:
+        raise ValueError("Unknown OCR language")
+    folder = user_tessdata()
+    folder.mkdir(parents=True, exist_ok=True)
+    request = urllib.request.Request(TESSDATA_URL.format(code=code), headers={"User-Agent": "Copyist"})
+    fd, temp = tempfile.mkstemp(dir=folder, prefix=".download-", suffix=".tmp")
+    try:
+        size = 0
+        with os.fdopen(fd, "wb") as out, urllib.request.urlopen(request, timeout=timeout) as response:
+            while True:
+                block = response.read(1 << 20)
+                if not block:
+                    break
+                size += len(block)
+                if size > 300 * 1024 * 1024:
+                    raise ValueError("The download is larger than expected")
+                out.write(block)
+        if size < 10_000:
+            raise ValueError("The download was not a language file")
+        os.replace(temp, folder / f"{code}.traineddata")
+    except BaseException:
+        Path(temp).unlink(missing_ok=True)
+        raise
+    return {"code": code, "bytes": size}
+
+
+def engine_info(refresh=False):
     """Version and installed languages, for the settings page and `copyist doctor`."""
     tess = find_tesseract()
     if not tess:
-        return {"found": False, "path": None, "version": None, "languages": []}
+        return {"found": False, "path": None, "version": None, "languages": [], "downloadable": []}
     version = invoke([tess, "--version"], timeout=20)
-    langs = invoke([tess, "--list-langs"], timeout=20)
     text = (version["stdout"] or version["stderr"]).strip().splitlines()
-    names = [line.strip() for line in (langs["stdout"] or "").splitlines()[1:] if line.strip()]
+    info = languages(refresh=True)
+    names = (info["system"] | info["user"]) - {"osd"}
     return {"found": True, "path": tess, "version": text[0] if text else None,
-            "languages": sorted(n for n in names if n != "osd")}
+            "languages": sorted(names), "downloaded": sorted(info["user"]),
+            "downloadable": [c for c in DOWNLOADABLE if c not in names]}
 
 
 def read_tsv(text):
@@ -205,10 +291,12 @@ def recognise(image, *, lang="eng", psm=3, rotation=None, strategy="guarded", ti
     with tempfile.TemporaryDirectory(prefix="copyist-ocr-") as scratch:
         directory = Path(scratch)
 
+        data_args = tessdata_args(lang)
+
         def run(im, name, mode):
             image_path = directory / (name + ".png")
             im.save(image_path)
-            call = invoke([tess, str(image_path), "stdout", "-l", lang, "--psm", str(mode), "tsv"], timeout)
+            call = invoke([tess, str(image_path), "stdout", *data_args, "-l", lang, "--psm", str(mode), *TSV], timeout)
             call["stage"] = name
             calls.append({k: v for k, v in call.items() if k not in ("stdout", "command")})
             return call, unpack(call)

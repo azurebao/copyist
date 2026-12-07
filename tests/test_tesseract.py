@@ -1,6 +1,9 @@
 from pathlib import Path
+import os
+import shutil
 import tempfile
 import unittest
+from unittest import mock
 
 from copyist import images, tesseract
 from tests.helpers import blank, page
@@ -15,8 +18,8 @@ class Recognise(unittest.TestCase):
     def tearDown(self):
         self.tmp.cleanup()
 
-    def read(self, path, **kw):
-        return tesseract.recognise(images.open_image(path), lang="eng", **kw)
+    def read(self, path, lang_override=None, **kw):
+        return tesseract.recognise(images.open_image(path), lang=lang_override or "eng", **kw)
 
     def test_upright_page(self):
         result, _ = self.read(page(self.dir / "a.png"))
@@ -44,6 +47,24 @@ class Recognise(unittest.TestCase):
         with self.assertRaises(tesseract.OCRFailure) as ctx:
             self.read(blank(self.dir / "b.png"))
         self.assertEqual(ctx.exception.diagnostics["status"], "empty")
+
+    def test_downloaded_language_folder(self):
+        # Pretend a language "zzz" was downloaded: a copy of the English model in Copyist's folder.
+        info = tesseract.languages(refresh=True)
+        source = Path(info["system_dir"]) / "eng.traineddata"
+        with mock.patch.dict(os.environ, {"COPYIST_CONFIG_DIR": str(self.dir / "config")}):
+            folder = tesseract.user_tessdata()
+            folder.mkdir(parents=True)
+            shutil.copyfile(source, folder / "zzz.traineddata")
+            self.assertEqual(tesseract.tessdata_args("eng"), [])
+            self.assertEqual(tesseract.tessdata_args("eng+zzz"), ["--tessdata-dir", str(folder)])
+            self.assertTrue((folder / "eng.traineddata").is_file())  # copied in beside it
+            result, _ = self.read(page(self.dir / "z.png"), lang_override="eng+zzz")
+            self.assertIn("Library Committee", result["text"])
+            with self.assertRaises(RuntimeError):
+                tesseract.tessdata_args("eng+notalanguage")
+            with self.assertRaises(ValueError):
+                tesseract.download_language("../../etc")
 
     def test_engine_info(self):
         info = tesseract.engine_info()

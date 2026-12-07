@@ -11,6 +11,7 @@ Copyist 用 [Tesseract](https://github.com/tesseract-ocr/tesseract) 识别一个
 - **用哪个模型都行，也可以不用。** 支持 Claude、OpenAI、Gemini、OpenRouter、DeepSeek、通义千问，以及任何 OpenAI 兼容的服务，也支持用 Ollama、LM Studio 在自己电脑上跑模型。流程是先用 Tesseract 识别，再让模型对照图片和初稿重新读一遍。不用模型时，资料不会离开你的电脑。
 - **左右对照核对。** 左边看图（可放大、拖动），右边改文字，可以比较 Tesseract 和模型的结果，逐页标为「已核对」。你改过的文字绝不会被覆盖：之后机器重新识别的结果会放在旁边，供你比较、选用。
 - **档号识别。** 自动找出页面上的档号，比如 `MS/12/3`、`FO 371/12345`，也可以添加自己的档号写法。确认一页的档号后，可以一键沿用到后面的页。还可以导入 CSV 格式的档案目录，查看题名、日期，以及推荐的对应条目。
+- **页码识别。** 自动读出页边印的页码作为建议，依据清楚的可以一次全部确认；还会指出跳号和重复，比如漏拍或重拍了一页。
 - **资料库和导出。** 搜索所有文字稿，按状态或档号筛选，导出为 Markdown、纯文本、CSV 或 JSON。
 
 ## 安装
@@ -23,7 +24,7 @@ curl -fsSL https://raw.githubusercontent.com/azurebao/copyist/main/install.sh | 
 
 安装程序会装好 Tesseract 和语言包：macOS 上通过 [Homebrew](https://brew.sh)，需要先装好它；Linux 上通过 apt、dnf 或 pacman。Copyist 本身装在 `~/.copyist` 里自己的 Python 环境中，并会添加一个 `copyist` 命令。要更新，再运行一次即可。
 
-**Windows（试验阶段）：** 打开 PowerShell，运行：
+**Windows：** 打开 PowerShell，运行：
 
 ```powershell
 powershell -ExecutionPolicy Bypass -c "irm https://raw.githubusercontent.com/azurebao/copyist/main/install.ps1 | iex"
@@ -62,7 +63,7 @@ Claude 走的是 Anthropic 官方 SDK，默认模型是 `claude-opus-5-5`。密�
 
 密钥只保存在你电脑上的 Copyist 设置文件里，只有你能读取，也不会再发回浏览器页面。
 
-**隐私：** 只用 Tesseract，或者用本机模型时，资料不会离开你的电脑。用云端模型识别时，这一页的图片（以及 Tesseract 初稿）会用你的账号发送给你选择的服务，并适用它的条款。Copyist 本身不会把任何东西发到别处，只在 `127.0.0.1` 上运行。
+**隐私：** 只用 Tesseract，或者用本机模型时，资料不会离开你的电脑。用云端模型识别时，这一页的图片（以及 Tesseract 初稿）会用你的账号发送给你选择的服务，并适用它的条款。除了你要求下载识别语言时，Copyist 本身不会连接别处，只在 `127.0.0.1` 上运行。
 
 ## 结果在哪里
 
@@ -75,6 +76,8 @@ Claude 走的是 Anthropic 官方 SDK，默认模型是 `claude-opus-5-5`。密�
     exports/                   「资料库 → 导出」生成的文件
     .copyist/                  各识别引擎的原始结果、档号、档案目录
 ```
+
+**识别语言：** 安装程序会装好 Tesseract 的语言包（macOS 上经你同意装全部语言；Linux 上装常用的一组；Windows 上只有英文）。之后要加语言，在「设置 → 添加识别语言」里下载即可：它只会从 GitHub 上的 Tesseract 项目下载这一种语言，不会发送任何其他东西。
 
 每个 Markdown 文件开头记录了来源、状态、档号、识别方式等信息，Obsidian 等工具都能读。用任何编辑器修改这些文件都可以；Copyist 发现文件在别处改过时，不会覆盖你的文字。
 

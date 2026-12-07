@@ -26,6 +26,11 @@ def main(argv=None):
 
     commands.add_parser("doctor", help="check that everything Copyist needs is installed")
 
+    for stream in (sys.stdout, sys.stderr):
+        try:
+            stream.reconfigure(errors="replace")  # e.g. a Windows console in a legacy code page
+        except (AttributeError, ValueError):
+            pass
     args = parser.parse_args(argv)
     if args.command in (None, "serve"):
         from .server import serve as run_server

@@ -3,6 +3,7 @@
   <output>/<name>.md                one Markdown transcription per image or PDF page
   <output>/.copyist/items/*.json    what each OCR engine and model returned, for checking
   <output>/.copyist/references.json confirmed and inherited archive references
+  <output>/.copyist/page_numbers.json printed page numbers a person has confirmed
   <output>/.copyist/catalogue.json  an imported finding aid (optional)
   <output>/exports/                 combined exports
 
@@ -22,8 +23,9 @@ from pathlib import Path, PurePosixPath
 import re
 import tempfile
 import threading
+import time
 
-from . import images, references
+from . import images, pagenumbers, references
 
 OUTPUT_NAME = "copyist-output"
 HUMAN_STATES = {"checked", "blank"}
@@ -40,10 +42,22 @@ def write_atomic(path: Path, text: str):
     try:
         with os.fdopen(fd, "w", encoding="utf-8", newline="\n") as handle:
             handle.write(text)
-        os.replace(temp, path)
+        replace(temp, path)
     except BaseException:
         Path(temp).unlink(missing_ok=True)
         raise
+
+
+def replace(source, target, attempts=20):
+    """os.replace, retried briefly: on Windows a virus scanner, the search indexer or an
+    editor can hold the target open for a moment."""
+    for attempt in range(attempts):
+        try:
+            return os.replace(source, target)
+        except PermissionError:
+            if attempt == attempts - 1:
+                raise
+            time.sleep(0.1)
 
 
 def body_hash(body: str) -> str:
@@ -185,7 +199,7 @@ class Project:
             fields = self._read_md_file(path)[0] if path.is_file() else {}
             rel, page = images.split_id(item_id)
             ordered = {"source": rel, "page": page}
-            for key in ("status", "reference", "engine", "model", "ocr_language", "ocr_confidence",
+            for key in ("status", "reference", "page_number", "engine", "model", "ocr_language", "ocr_confidence",
                         "source_sha256", "created", "updated", "checked"):
                 if key in changes:
                     ordered[key] = changes[key]
@@ -201,11 +215,13 @@ class Project:
 
     # State --------------------------------------------------------------------
 
-    def summary(self, item, references=None):
+    def summary(self, item, references=None, page_numbers=None):
         item_id = item["id"]
         md = self.read_md(item_id)
         side = self.read_sidecar(item_id) or {}
         refs = (self.references() if references is None else references).get(item_id) or {}
+        confirmed = ((self.page_numbers() if page_numbers is None else page_numbers).get(item_id) or {}).get("value")
+        suggested = side.get("page_number") or {}
         if md:
             status = md["fields"].get("status") or "draft"
         elif side.get("status") in ("failed", "empty"):
@@ -217,13 +233,16 @@ class Project:
         return {"id": item_id, "path": item["path"], "page": item["page"], "status": status,
                 "reference": refs.get("reference") or (md["fields"].get("reference") if md else None),
                 "reference_state": refs.get("state"),
+                "page_number": confirmed or None,
+                "page_number_suggested": None if confirmed else suggested.get("suggested"),
+                "page_number_clear": bool(suggested.get("clear")) and not confirmed,
                 "source_changed": changed, "pending_result": bool(side.get("pending")),
                 "error": side.get("error") if status in ("failed", "empty") else None,
                 "words": len((md["body"] if md else "").split())}
 
     def summaries(self, refresh=False):
-        refs = self.references()
-        return [self.summary(item, refs) for item in self.scan(refresh)]
+        refs, numbers = self.references(), self.page_numbers()
+        return [self.summary(item, refs, numbers) for item in self.scan(refresh)]
 
     def counts(self, rows):
         counts = {state: 0 for state in STATES}
@@ -319,6 +338,51 @@ class Project:
         if md and (md["fields"].get("reference") or None) != (reference or None):
             self.write_md(item_id, md["body"], {"reference": reference})
 
+    # Page numbers ---------------------------------------------------------------
+
+    def page_numbers(self):
+        try:
+            return json.loads((self.meta / "page_numbers.json").read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            return {}
+
+    def set_page_numbers(self, values: dict):
+        """Confirm page numbers, {item_id: "12"}; an empty value clears one."""
+        with self.lock:
+            numbers = self.page_numbers()
+            for item_id, value in values.items():
+                self.item(item_id)
+                value = str(value or "").strip()
+                if value and (len(value) > 12 or not re.fullmatch(r"[0-9A-Za-z\-–.ivxlcdmIVXLCDM ]+", value)):
+                    raise ValueError("A page number may contain only digits, letters (e.g. 12a, xiv) and dashes")
+                if value:
+                    numbers[item_id] = {"value": value, "at": now()}
+                else:
+                    numbers.pop(item_id, None)
+            write_atomic(self.meta / "page_numbers.json", json.dumps(numbers, ensure_ascii=False, indent=1))
+            for item_id in values:
+                md = self.read_md(item_id)
+                value = (numbers.get(item_id) or {}).get("value")
+                if md and (md["fields"].get("page_number") or None) != value:
+                    self.write_md(item_id, md["body"], {"page_number": value})
+            return numbers
+
+    def accept_clear_page_numbers(self):
+        """Confirm every suggestion with clear evidence that has no confirmed number yet."""
+        rows = self.summaries()
+        values = {r["id"]: r["page_number_suggested"] for r in rows if r["page_number_clear"] and r["page_number_suggested"]}
+        if values:
+            self.set_page_numbers(values)
+        return len(values)
+
+    def page_issues(self, rows=None):
+        """Gaps and repeats, from confirmed numbers and clear suggestions."""
+        rows = rows if rows is not None else self.summaries()
+        return pagenumbers.sequence_issues([
+            {"id": r["id"], "reference": r["reference"],
+             "page_number": r["page_number"] or (r["page_number_suggested"] if r["page_number_clear"] else None)}
+            for r in rows])
+
     def catalogue(self):
         path = self.meta / "catalogue.json"
         try:
@@ -375,6 +439,7 @@ class Project:
             reference = md["fields"].get("reference")
             match = references.catalogue_matches(catalogue, reference)[:1] if reference and catalogue else []
             rows.append({"id": item["id"], "source": item["path"], "page": item["page"], "status": status,
+                         "page_number": md["fields"].get("page_number"),
                          "reference": reference, "catalogue_title": match[0]["title"] if match else None,
                          "catalogue_date": match[0]["date"] if match else None, "text": md["body"]})
         stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
@@ -383,7 +448,8 @@ class Project:
             parts = [f"# {self.source.name}\n"]
             for r in rows:
                 title = r["source"] + (f", page {r['page']}" if r["page"] else "")
-                meta = [f"Status: {r['status']}"] + ([f"Reference: {r['reference']}"] if r["reference"] else [])
+                meta = ([f"Status: {r['status']}"] + ([f"Reference: {r['reference']}"] if r["reference"] else [])
+                        + ([f"Page number: {r['page_number']}"] if r["page_number"] else []))
                 if r["catalogue_title"]:
                     meta.append(f"Catalogue: {r['catalogue_title']}" + (f" ({r['catalogue_date']})" if r["catalogue_date"] else ""))
                 parts.append(f"## {title}\n\n*{' · '.join(meta)}*\n\n{r['text'].strip()}\n")
@@ -395,7 +461,7 @@ class Project:
         elif fmt == "csv":
             buffer = io.StringIO()
             writer = csv.DictWriter(buffer, fieldnames=list(rows[0].keys()) if rows else
-                                    ["id", "source", "page", "status", "reference", "catalogue_title", "catalogue_date", "text"])
+                                    ["id", "source", "page", "status", "page_number", "reference", "catalogue_title", "catalogue_date", "text"])
             writer.writeheader()
             writer.writerows(rows)
             text = "﻿" + buffer.getvalue()  # Excel opens UTF-8 CSV correctly with a BOM

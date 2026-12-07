@@ -63,6 +63,7 @@ DEFAULTS = {
     "timeout": 600,
     "prompt": "",                # empty means DEFAULT_PROMPT
     "reference_patterns": "",    # extra archive-reference regular expressions, one per line
+    "detect_page_numbers": True,  # look for printed page numbers in the margins
     "recent": [],                # [{"source": ..., "output": ...}]
     "ui_language": "auto",       # auto | en | zh
 }
@@ -186,6 +187,8 @@ def validate(changes: dict, current: dict) -> dict:
             number = int(value)
             limits = {"max_image_side": (512, 8000), "workers": (1, 8), "timeout": (30, 3600)}[key]
             out[key] = max(limits[0], min(limits[1], number))
+        elif key == "detect_page_numbers":
+            out[key] = bool(value)
         elif key == "ui_language":
             if value not in ("auto", "en", "zh"):
                 raise ValueError("Unknown language")

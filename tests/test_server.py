@@ -6,6 +6,7 @@ import threading
 import time
 import unittest
 import urllib.error
+from urllib.parse import quote
 import urllib.request
 
 from copyist import config, server, tesseract
@@ -28,6 +29,7 @@ class Server(unittest.TestCase):
         cls.base = f"http://127.0.0.1:{holder['port']}"
         threading.Thread(target=cls.httpd.serve_forever, daemon=True).start()
         cls.cookie = f"{server.COOKIE}={cls.app.token}"
+        cls.src = quote(str(cls.root), safe="")
 
     @classmethod
     def tearDownClass(cls):
@@ -62,7 +64,7 @@ class Server(unittest.TestCase):
         self.assertEqual(self.call("/api/state", cookie=False)[0], 401)
         self.assertEqual(self.call("/api/state", host="attacker.example")[0], 403)
         self.assertEqual(self.call("/api/run/stop", {}, content_type="text/plain")[0], 415)
-        self.assertEqual(self.call("/api/project?source=/etc")[0], 404)
+        self.assertEqual(self.call("/api/project?source=" + quote("/etc"))[0], 404)
 
     def test_key_never_returned(self):
         status, state = self.call("/api/state")
@@ -74,9 +76,9 @@ class Server(unittest.TestCase):
         status, view = self.call("/api/project/open", {"source": str(self.root)})
         self.assertEqual(status, 200)
         self.assertEqual(view["counts"]["new"], 2)
-        status, data = self.call(f"/media/image?source={self.root}&id=../../config/settings.json")
+        status, data = self.call(f"/media/image?source={self.src}&id=../../config/settings.json")
         self.assertEqual(status, 404)
-        status, raw = self.call(f"/media/image?source={self.root}&id=a.jpg&size=300")
+        status, raw = self.call(f"/media/image?source={self.src}&id=a.jpg&size=300")
         self.assertEqual(status, 200)
         self.assertEqual(raw[:2], b"\xff\xd8")
         if not tesseract.find_tesseract():
@@ -89,19 +91,19 @@ class Server(unittest.TestCase):
                 break
             time.sleep(0.5)
         self.assertEqual(state["done"], 2)
-        item = self.call(f"/api/item?source={self.root}&id=a.jpg")[1]
+        item = self.call(f"/api/item?source={self.src}&id=a.jpg")[1]
         self.assertIn("Committee", item["body"])
         self.assertEqual([c["label"] for c in item["reference_candidates"]], ["MS/12/3", "FO 371/12345"])
         saved = self.call("/api/item/save", {"source": str(self.root), "id": "a.jpg", "body": "Fixed", "status": "checked"})[1]
         self.assertEqual(saved["summary"]["status"], "checked")
         ref = self.call("/api/item/reference", {"source": str(self.root), "id": "a.jpg", "reference": "MS/12/3", "forward": True})[1]
         self.assertEqual(ref["reference"]["state"], "confirmed")
-        self.assertEqual(self.call(f"/api/item?source={self.root}&id=b.jpg")[1]["reference"]["state"], "inherited")
+        self.assertEqual(self.call(f"/api/item?source={self.src}&id=b.jpg")[1]["reference"]["state"], "inherited")
         export = self.call("/api/export", {"source": str(self.root), "format": "csv"})[1]
-        status, raw = self.call(f"/media/export?source={self.root}&name={export['name']}")
+        status, raw = self.call(f"/media/export?source={self.src}&name={export['name']}")
         self.assertEqual(status, 200)
         self.assertIn(b"MS/12/3", raw)
-        self.assertEqual(self.call(f"/media/export?source={self.root}&name=../a.md")[0], 404)
+        self.assertEqual(self.call(f"/media/export?source={self.src}&name=../a.md")[0], 404)
 
     def test_model_mode_needs_a_model(self):
         self.call("/api/project/open", {"source": str(self.root)})

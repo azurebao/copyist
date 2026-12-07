@@ -10,7 +10,7 @@ from pathlib import Path, PurePosixPath
 
 IMAGE_TYPES = {".jpg", ".jpeg", ".png", ".tif", ".tiff", ".webp", ".bmp", ".gif", ".heic", ".heif"}
 PDF_TYPES = {".pdf"}
-SKIP_DIRS = {"__pycache__", "node_modules"}
+SKIP_DIRS = {"__pycache__", "node_modules", "$RECYCLE.BIN", "System Volume Information"}
 PDF_SCALE = 300 / 72  # render PDF pages at 300 dpi
 
 
@@ -114,7 +114,7 @@ def resolve(source: Path, item_id: str) -> tuple[Path, int | None]:
     """The source file for an item id, refusing anything outside the source folder."""
     rel, page = split_id(item_id)
     pure = PurePosixPath(rel)
-    if pure.is_absolute() or ".." in pure.parts or not rel:
+    if pure.is_absolute() or ".." in pure.parts or not rel or "\\" in rel:
         raise ValueError("Invalid item")
     root = Path(source).resolve()
     path = (root / Path(*pure.parts)).resolve()

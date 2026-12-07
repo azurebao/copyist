@@ -11,6 +11,7 @@ Copyist reads a folder of images and PDFs with [Tesseract](https://github.com/te
 - **Any model, or none.** Use Claude, OpenAI, Gemini, OpenRouter, DeepSeek, Qwen, or any OpenAI-compatible service. You can also run a model on your own computer with Ollama or LM Studio. Tesseract reads first, and the model reads the image with that draft as a hint. Without a model, nothing leaves your computer.
 - **Check side by side.** Zoom and pan the image next to an editor. Compare the Tesseract and model readings, then mark each page checked. Your edits are never overwritten: a later machine reading is kept beside your version for you to compare.
 - **Archive references.** Copyist finds call numbers such as `MS/12/3` or `FO 371/12345` on the page, and you can add your own patterns. Confirm a reference for one page and carry it forward to the following pages. You can also import a catalogue (finding aid) as CSV to see titles, dates and suggested matches.
+- **Page numbers.** Copyist reads printed page numbers in the margins and suggests them; clear readings can be confirmed all at once. It then points out gaps and repeats, such as a page missed or photographed twice.
 - **Library and export.** Search everything you have transcribed, filter by status or reference, and export to Markdown, plain text, CSV or JSON.
 
 ## Install
@@ -23,7 +24,7 @@ curl -fsSL https://raw.githubusercontent.com/azurebao/copyist/main/install.sh | 
 
 The installer sets up Tesseract and its language packs (on macOS through [Homebrew](https://brew.sh), which you need first; on Linux through apt, dnf or pacman). It puts Copyist in its own Python environment in `~/.copyist` and adds a `copyist` command. Run it again to update.
 
-**Windows (experimental):** open PowerShell and run:
+**Windows:** open PowerShell and run:
 
 ```powershell
 powershell -ExecutionPolicy Bypass -c "irm https://raw.githubusercontent.com/azurebao/copyist/main/install.ps1 | iex"
@@ -78,7 +79,7 @@ In **Settings → Model**, pick a service, paste its API key and name a model th
 
 Keys are stored only in Copyist's settings file on your computer, readable by you alone. Its location depends on the system: `~/Library/Application Support/Copyist` on macOS, `~/.config/copyist` on Linux, and `%APPDATA%\Copyist` on Windows. Keys are never sent back to the browser page.
 
-**Privacy.** With **Tesseract only**, or a model running on your computer, nothing leaves your machine. When a cloud model reads a page, that page image (and the Tesseract draft) is sent to the service you chose, under your account and its terms. Copyist itself sends nothing anywhere else and listens only on `127.0.0.1`.
+**Privacy.** With **Tesseract only**, or a model running on your computer, nothing leaves your machine. When a cloud model reads a page, that page image (and the Tesseract draft) is sent to the service you chose, under your account and its terms. Copyist itself sends nothing anywhere else (apart from downloading an OCR language when you ask it to) and listens only on `127.0.0.1`.
 
 ## Where the results are
 
@@ -92,6 +93,8 @@ your-folder/
     .copyist/                  what each engine returned, references, catalogue
 ```
 
+**OCR languages.** The installer adds Tesseract's languages (all of them on macOS if you agree; a common set on Linux; English on Windows). To add one later, use **Settings → Add an OCR language**: it downloads that language from the Tesseract project on GitHub, and nothing else is sent.
+
 Each Markdown file starts with front matter that any Markdown tool (Obsidian, for example) can read:
 
 ```yaml
@@ -99,6 +102,7 @@ Each Markdown file starts with front matter that any Markdown tool (Obsidian, fo
 source: "IMG_0001.jpg"
 status: "checked"
 reference: "MS/12/3"
+page_number: "12"
 engine: "tesseract+model"
 model: "claude-opus-5-5"
 ocr_language: "eng"

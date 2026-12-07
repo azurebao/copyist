@@ -46,7 +46,7 @@ class App:
 
     def engine(self, refresh=False):
         if self._engine is None or refresh:
-            self._engine = tesseract.engine_info()
+            self._engine = tesseract.engine_info(refresh)
         return self._engine
 
     def project(self, source) -> Project:
@@ -78,7 +78,7 @@ class App:
         rows = project.summaries(refresh)
         catalogue = project.catalogue()
         return {"source": str(project.source), "output": str(project.output), "name": project.source.name,
-                "counts": project.counts(rows), "items": rows,
+                "counts": project.counts(rows), "items": rows, "page_issues": project.page_issues(rows),
                 "catalogue": {"name": catalogue["name"], "count": len(catalogue["entries"])} if catalogue else None}
 
     def custom_patterns(self):
@@ -94,6 +94,7 @@ class App:
         if method == "GET" and path == "/api/state":
             return {"version": __version__, "settings": self.settings.public(), "presets": config.PRESETS,
                     "engine": self.engine(refresh=q("refresh") == "1"), "heic": images.heif_available(),
+                    "platform": "windows" if os.name == "nt" else sys.platform,
                     "pdf": images.pdf_available(), "recent": self.settings.get("recent") or [],
                     "model_ready": llm.configured(self.settings), "run": self.jobs.status()}
         if method == "POST" and path == "/api/settings":
@@ -145,6 +146,17 @@ class App:
             except (KeyError, ValueError) as exc:
                 raise HTTPError(400, str(exc))
             return self.item_view(project, body.get("id"))
+        if method == "POST" and path == "/api/item/page-number":
+            project = self.project(body.get("source"))
+            try:
+                project.set_page_numbers({body.get("id"): body.get("value")})
+            except (KeyError, ValueError) as exc:
+                raise HTTPError(400, str(exc))
+            return self.item_view(project, body.get("id"))
+        if method == "POST" and path == "/api/page-numbers/accept":
+            project = self.project(body.get("source"))
+            count = project.accept_clear_page_numbers()
+            return {"accepted": count, **self.project_view(project)}
         if method == "POST" and path == "/api/run":
             return self.run(body)
         if method == "POST" and path == "/api/run/stop":
@@ -175,6 +187,14 @@ class App:
             entries = [e for e in catalogue["entries"] if not needle or needle in
                        (e["reference"] + " " + e["title"] + " " + e["description"]).lower()]
             return {"entries": entries[:300], "total": len(entries)}
+        if method == "POST" and path == "/api/languages/download":
+            try:
+                result = tesseract.download_language(str(body.get("code") or ""))
+            except ValueError as exc:
+                raise HTTPError(400, str(exc))
+            except OSError as exc:
+                raise HTTPError(502, f"Could not download the language: {exc}")
+            return {"downloaded": result, "engine": self.engine(refresh=True)}
         if method == "POST" and path == "/api/references/test":
             try:
                 custom = references.compile_custom(str(body.get("patterns") or ""))
@@ -208,6 +228,7 @@ class App:
             "tesseract": {k: tess.get(k) for k in ("text", "status", "mean_engine_confidence", "rotation_clockwise",
                                                    "review_reasons", "low_confidence_words", "language")} if tess else None,
             "model": {k: model.get(k) for k in ("text", "model", "provider", "error", "elapsed_seconds", "usage", "truncated")} if model else None,
+            "page_number": {"value": summary["page_number"], **(side.get("page_number") or {})},
             "pending": side.get("pending"), "warnings": side.get("warnings") or [],
             "error": side.get("error"), "processed_at": side.get("processed_at"),
             "reference_candidates": side.get("reference_candidates") or
@@ -265,6 +286,15 @@ class App:
             os.replace(tmp, cache)
         return cache.read_bytes()
 
+    def witness(self, query):
+        project = self.project((query.get("source") or [None])[0])
+        name = (query.get("name") or [""])[0]
+        folder = (project.meta / "witness").resolve()
+        path = (folder / name).resolve()
+        if path.parent != folder or not path.is_file() or path.suffix != ".png":
+            raise HTTPError(404, "Not found")
+        return path.read_bytes()
+
     def download(self, query):
         project = self.project((query.get("source") or [None])[0])
         name = (query.get("name") or [""])[0]
@@ -294,10 +324,17 @@ def browse(path=None):
         except OSError:
             continue
     roots = [{"name": "Home", "path": str(Path.home())}]
+    if os.name == "nt":
+        roots += [{"name": f"{d}:", "path": f"{d}:\\"} for d in windows_drives()]
     if sys.platform == "darwin" and Path("/Volumes").is_dir():
         roots += [{"name": v.name, "path": str(v)} for v in Path("/Volumes").iterdir() if not v.name.startswith(".")]
     return {"path": str(base), "parent": str(base.parent) if base.parent != base else None,
             "dirs": dirs, "images": count, "roots": roots}
+
+
+def windows_drives():
+    import string
+    return [d for d in string.ascii_uppercase if os.path.exists(f"{d}:\\")]
 
 
 def reveal(path: Path):
@@ -376,6 +413,9 @@ def handler_for(app: App, port_holder: dict):
                     raise HTTPError(401, "Reload the Copyist page")
                 if method == "GET" and path == "/media/image":
                     self._send(200, app.image(query), "image/jpeg")
+                    return
+                if method == "GET" and path == "/media/witness":
+                    self._send(200, app.witness(query), "image/png")
                     return
                 if method == "GET" and path == "/media/export":
                     target = app.download(query)

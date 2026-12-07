@@ -64,6 +64,12 @@ function refChip(row) {
   return h('span', { class: 'chip ref' + (row.reference_state === 'inherited' ? ' inherited' : ''), text: row.reference,
     title: row.reference_state === 'inherited' ? t('ref.inherited') : t('ref.confirmed') });
 }
+function pageChip(row) {
+  if (row.page_number) return h('span', { class: 'chip pn', text: row.page_number, title: t('pn.confirmed') });
+  if (row.page_number_suggested) return h('span', { class: 'chip pn suggested' + (row.page_number_clear ? ' clear' : ''),
+    text: row.page_number_suggested + '?', title: row.page_number_clear ? t('pn.clear') : t('pn.unsure') });
+  return null;
+}
 function itemName(row) { return row.path + (row.page ? ' · ' + t('page', row.page) : ''); }
 function debounce(fn, ms) { let timer; return (...a) => { clearTimeout(timer); timer = setTimeout(() => fn(...a), ms); }; }
 
@@ -114,9 +120,11 @@ function updateFixCount() {
   node.textContent = n; node.classList.toggle('hidden', !n);
 }
 function updateRow(summary) {
-  if (!S.project || !summary) return;
-  const i = S.project.items.findIndex(r => r.id === summary.id);
-  if (i >= 0) S.project.items[i] = summary;
+  if (!S.project) return;
+  if (summary) {
+    const i = S.project.items.findIndex(r => r.id === summary.id);
+    if (i >= 0) S.project.items[i] = summary;
+  }
   const counts = { new: 0, draft: 0, checked: 0, blank: 0, failed: 0, empty: 0 };
   for (const r of S.project.items) counts[r.status] = (counts[r.status] || 0) + 1;
   S.project.counts = { ...counts, total: S.project.items.length };
@@ -209,7 +217,7 @@ function pickFolder(onChoose, start) {
 
 // ---------------------------------------------------------------- welcome
 function viewWelcome() {
-  const source = h('input', { type: 'text', placeholder: t('welcome.placeholder') });
+  const source = h('input', { type: 'text', placeholder: t(S.app.platform === 'windows' ? 'welcome.placeholderWin' : 'welcome.placeholder') });
   const output = h('input', { type: 'text', placeholder: t('welcome.outputPlaceholder') });
   const open = () => { if (source.value.trim()) openFolder(source.value.trim(), output.value.trim()).catch(fail); };
   source.addEventListener('keydown', e => { if (e.key === 'Enter') open(); });
@@ -311,7 +319,7 @@ function viewRead() {
           h('button', { class: 'btn small ghost', text: t('read.reveal'), onclick: () => api('/api/reveal', { source: S.source }).catch(fail) }))),
       h('div', { class: 'spacer' }),
       h('button', { class: 'btn', text: t('read.rescan'), onclick: () => loadProject(true).then(route) })),
-    h('div', { class: 'small muted', text: t('read.total', p.counts.total) }), counts,
+    h('div', { class: 'small muted', text: t('read.total', p.counts.total) }), counts, pageOrderCard(),
     h('div', { class: 'grid2' },
       h('div', { class: 'card stack' }, h('h2', { text: t('read.how') }), modeChooser(mode, m => { mode = m; })),
       h('div', { class: 'card stack' }, h('h2', { text: t('read.languages') }),
@@ -321,6 +329,25 @@ function viewRead() {
         h('div', { id: 'read-progress' }))),
     itemsTable(p.items.filter(r => !S.readFilter || r.status === S.readFilter), selected)));
   renderReadProgress();
+}
+function pageOrderCard() {
+  const p = S.project;
+  const clear = p.items.filter(r => r.page_number_clear && r.page_number_suggested).length;
+  const issues = p.page_issues || [];
+  if (!clear && !issues.length) return null;
+  const name = (id) => { const r = p.items.find(x => x.id === id); return r ? itemName(r) : id; };
+  const link = (id) => h('a', { href: '#/check/' + enc(id), text: name(id) });
+  return h('div', { class: 'card stack' },
+    h('h2', { text: t('pn.orderTitle') }),
+    issues.length ? h('ul', { class: 'reasons' }, issues.slice(0, 30).map(i => h('li', {},
+      i.kind === 'gap'
+        ? [t('pn.gap', i.missing[0] === i.missing[1] ? i.missing[0] : `${i.missing[0]}–${i.missing[1]}`), ' ', link(i.after), ' → ', link(i.id)]
+        : [t('pn.repeat', i.page_number), ' ', link(i.after), ' / ', link(i.id)]))) : h('p', { class: 'help', text: t('pn.noIssues') }),
+    issues.length > 30 ? h('div', { class: 'help', text: t('read.more', issues.length - 30) }) : null,
+    h('p', { class: 'help', text: t('pn.orderHelp') }),
+    clear ? h('div', {}, h('button', { class: 'btn', text: t('pn.acceptAll', clear), onclick: async () => {
+      try { const data = await api('/api/page-numbers/accept', { source: S.source }); S.project = data; toast(t('pn.accepted', data.accepted)); route(); }
+      catch (e) { fail(e); } } })) : null);
 }
 function fillCounts(box) {
   const p = S.project;
@@ -340,12 +367,13 @@ function itemsTable(rows, selected) {
       itemName(r), r.source_changed ? h('span', { class: 'chip failed', text: t('read.changed'), title: t('read.changedHelp') }) : null,
       r.pending_result ? h('span', { class: 'chip draft', text: t('read.pending') }) : null),
     h('td', { class: 'st' }, chip(r.status)),
+    h('td', {}, pageChip(r)),
     h('td', {}, refChip(r)),
     h('td', { class: 'muted small', text: r.words ? r.words : '' }))));
   readTable = tbody;
   return h('div', { class: 'table-wrap' }, h('table', { class: 'items' },
     h('thead', {}, h('tr', {}, h('th', {}, all), h('th', { text: t('table.name') }), h('th', { text: t('table.status') }),
-      h('th', { text: t('table.reference') }), h('th', { text: t('table.words') }))), tbody),
+      h('th', { text: t('table.pageNumber') }), h('th', { text: t('table.reference') }), h('th', { text: t('table.words') }))), tbody),
     rows.length > limit ? h('div', { class: 'help', text: t('read.more', rows.length - limit) }) : null);
 }
 function renderReadProgress() {
@@ -507,6 +535,30 @@ async function viewCheck(id) {
   }
   renderRefs();
 
+  const pnBox = h('div', { class: 'stack' });
+  function renderPageNumber() {
+    const pn = item.page_number || {};
+    const input = h('input', { type: 'text', placeholder: t('pn.placeholder'), value: pn.value || pn.suggested || '', size: 8 });
+    const setPn = async (value) => {
+      try {
+        item = await api('/api/item/page-number', { source: S.source, id, value });
+        updateRow(item.summary); renderPageNumber(); toast(value ? t('pn.saved') : t('pn.cleared'));
+      } catch (e) { fail(e); }
+    };
+    const candidates = (pn.detected?.candidates || []).filter(c => c.witness);
+    fill(pnBox,
+      h('div', { class: 'section-title', text: t('pn.title') }),
+      pn.value ? h('div', { class: 'row' }, h('span', { class: 'chip pn', text: pn.value }), h('span', { class: 'small muted', text: t('pn.confirmed') }),
+        h('button', { class: 'btn small ghost', text: t('ref.clear'), onclick: () => setPn('') })) :
+      pn.suggested ? h('div', { class: 'small' }, t(pn.clear ? 'pn.suggestedClear' : 'pn.suggestedUnsure', pn.suggested),
+        pn.from_text && pn.from_text === pn.suggested ? h('span', { class: 'muted', text: ' · ' + t('pn.inText') }) : null) :
+      h('div', { class: 'small muted', text: pn.detected?.status === 'unavailable' ? t('pn.unavailable') : t('pn.none') }),
+      candidates.length && !pn.value ? h('div', { class: 'row' }, candidates.map(c => h('img', { class: 'witness', alt: c.value, title: c.value,
+        src: `/media/witness?source=${enc(S.source)}&name=${enc(c.witness)}` }))) : null,
+      h('div', { class: 'row' }, input, h('button', { class: 'btn small', text: t('ref.set'), onclick: () => setPn(input.value) })));
+  }
+  renderPageNumber();
+
   const reasons = [...(item.tesseract?.review_reasons || []), ...item.warnings.filter(w => !(item.tesseract?.review_reasons || []).includes(w))];
   const lowWords = item.tesseract?.low_confidence_words || [];
   const s = item.summary;
@@ -545,6 +597,7 @@ async function viewCheck(id) {
       tabs, paneBox,
       reasons.length ? h('div', {}, h('div', { class: 'section-title', text: t('check.reasons') }), h('ul', { class: 'reasons' }, reasons.map(r => h('li', { text: I18N.server(r) })))) : null,
       lowWords.length ? h('div', {}, h('div', { class: 'section-title', text: t('check.lowWords') }), h('div', { class: 'chips' }, lowWords.slice(0, 60).map(w => h('span', { class: 'chip', text: w })))) : null,
+      pnBox,
       refBox,
       item.file ? h('div', { class: 'help mono', text: item.file }) : null),
     foot);
@@ -604,7 +657,9 @@ async function viewLibrary(selectedId) {
     try { data = await api(`/api/search?source=${enc(S.source)}&q=${enc(query.value)}`); } catch (e) { return fail(e); }
     const rows = data.results.filter(r => (!statusSel.value || r.status === statusSel.value) && (!refSel.value || r.reference === refSel.value));
     results.replaceChildren(...rows.map(r => h('div', { class: 'result' + (r.id === selectedId ? ' active' : ''), onclick: () => { location.hash = '#/library/' + enc(r.id); } },
-      h('div', { class: 'row' }, h('span', { class: 'n', text: itemName(r) }), h('span', { class: 'spacer' }), r.reference ? h('span', { class: 'chip ref', text: r.reference }) : null),
+      h('div', { class: 'row' }, h('span', { class: 'n', text: itemName(r) }), h('span', { class: 'spacer' }),
+        r.page_number ? h('span', { class: 'chip pn', text: r.page_number }) : null,
+        r.reference ? h('span', { class: 'chip ref', text: r.reference }) : null),
       h('div', { class: 's', text: r.snippet }))));
     if (!rows.length) results.appendChild(h('div', { class: 'result muted', text: p.counts.draft + p.counts.checked ? t('lib.noResults') : t('lib.empty') }));
     if (!selectedId && rows.length) { selectedId = rows[0].id; showItem(rows[0].id); results.firstChild.classList.add('active'); }
@@ -616,7 +671,7 @@ async function viewLibrary(selectedId) {
     const match = item.catalogue_matches[0];
     fill(reader,
       h('div', { class: 'meta' }, h('h2', { text: itemName(s) }), chip(s.status),
-        s.reference ? h('span', { class: 'chip ref', text: s.reference }) : null,
+        pageChip(s), s.reference ? h('span', { class: 'chip ref', text: s.reference }) : null,
         match ? h('span', { class: 'small muted', text: match.title + (match.date ? ` (${match.date})` : '') }) : null,
         h('span', { class: 'spacer' }),
         h('button', { class: 'btn small', text: t('lib.edit'), onclick: () => { location.hash = '#/check/' + enc(id); } })),
@@ -740,12 +795,15 @@ function viewSettings() {
   const workers = h('input', { type: 'number', min: 1, max: 8, value: st.workers });
   const side = h('input', { type: 'number', min: 512, max: 8000, step: 100, value: st.max_image_side });
   const timeout = h('input', { type: 'number', min: 30, max: 3600, value: st.timeout });
+  const detectPn = h('input', { type: 'checkbox', checked: st.detect_page_numbers });
   const readCard = h('div', { class: 'card stack' }, h('h2', { text: t('set.readTitle') }),
     field(t('set.mode'), modeChooser(mode, m => { mode = m; })),
     field(t('read.languages'), languageChooser(languages, l => { languages = l; }), t('read.languagesHelp')),
+    languageDownloader(),
     h('div', { class: 'grid2' }, field(t('set.workers'), workers, t('set.workersHelp')), field(t('set.imageSide'), side, t('set.imageSideHelp'))),
     field(t('set.timeout'), timeout),
-    h('div', {}, h('button', { class: 'btn primary', text: t('save'), onclick: () => saveSettings({ mode, languages, workers: +workers.value, max_image_side: +side.value, timeout: +timeout.value }) })));
+    h('label', { class: 'row' }, detectPn, t('set.detectPn')), h('p', { class: 'help', text: t('set.detectPnHelp') }),
+    h('div', {}, h('button', { class: 'btn primary', text: t('save'), onclick: () => saveSettings({ mode, languages, workers: +workers.value, max_image_side: +side.value, timeout: +timeout.value, detect_page_numbers: detectPn.checked }) })));
 
   // References
   const patterns = h('textarea', { rows: 4, class: 'mono', placeholder: t('set.patternsPlaceholder') });
@@ -786,6 +844,23 @@ function viewSettings() {
     h('div', {}, h('button', { class: 'btn small', text: t('set.recheck'), onclick: async () => {
       S.app = await api('/api/state?refresh=1'); route(); } })));
   main.appendChild(h('div', { class: 'stack' }, h('h1', { text: t('nav.settings') }), modelCard, readCard, refCard, promptCard, aboutCard));
+}
+function languageDownloader() {
+  const e = S.app.engine;
+  if (!e.found || !(e.downloadable || []).length) return null;
+  const named = (code) => I18N.languageName(code);
+  const codes = [...e.downloadable].sort((a, b) => (named(a) === a) - (named(b) === b) || named(a).localeCompare(named(b)));
+  const select = h('select', {}, codes.map(c => h('option', { value: c, text: named(c) })));
+  const status = h('span', { class: 'small muted' });
+  const button = h('button', { class: 'btn', text: t('lang.download'), onclick: async () => {
+    button.disabled = true; status.textContent = t('lang.downloading');
+    try {
+      const data = await api('/api/languages/download', { code: select.value });
+      S.app.engine = data.engine; toast(t('lang.downloaded', named(select.value))); route();
+    } catch (err) { fail(err); status.textContent = ''; button.disabled = false; }
+  } });
+  return h('label', { class: 'field' }, h('span', { text: t('lang.add') }), h('div', { class: 'row' }, select, button, status),
+    h('span', { class: 'help', text: t('lang.addHelp') }));
 }
 async function saveSettings(changes) {
   try {
