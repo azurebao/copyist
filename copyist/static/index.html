@@ -1,0 +1,30 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Copyist</title>
+<link rel="icon" href="/static/icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+<header class="top">
+  <div class="brand"><img src="/static/icon.svg" alt=""><span>Copyist</span></div>
+  <select class="project-pick" id="project-pick" aria-label="Folder"></select>
+  <nav class="tabs" id="tabs">
+    <a href="#/read" data-view="read" data-i18n="nav.read">Read</a>
+    <a href="#/check" data-view="check" data-i18n="nav.check">Check</a>
+    <a href="#/fix" data-view="fix"><span data-i18n="nav.fix">Fix</span><span class="count hidden" id="fix-count"></span></a>
+    <a href="#/library" data-view="library" data-i18n="nav.library">Library</a>
+    <a href="#/settings" data-view="settings" data-i18n="nav.settings">Settings</a>
+  </nav>
+  <div class="spacer"></div>
+  <div class="runbar hidden" id="runbar"><span id="runbar-text"></span><progress id="runbar-progress" max="1" value="0"></progress></div>
+</header>
+<main id="main"></main>
+<script src="/static/vendor/marked.umd.js"></script>
+<script src="/static/i18n.js"></script>
+<script src="/static/markdown.js"></script>
+<script src="/static/app.js"></script>
+</body>
+</html>

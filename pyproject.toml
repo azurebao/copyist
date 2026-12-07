@@ -1,0 +1,46 @@
+[build-system]
+requires = ["setuptools>=69"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "copyist"
+dynamic = ["version"]
+description = "Turn photographs and scans of documents into checked, searchable text with Tesseract and the AI model of your choice."
+readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE"]
+requires-python = ">=3.10"
+authors = [{ name = "azurebao" }]
+keywords = ["ocr", "tesseract", "transcription", "archives", "research", "llm", "markdown"]
+classifiers = [
+  "Programming Language :: Python :: 3",
+  "Operating System :: MacOS",
+  "Operating System :: POSIX :: Linux",
+  "Operating System :: Microsoft :: Windows",
+  "Topic :: Scientific/Engineering :: Image Recognition",
+  "Topic :: Text Processing",
+  "Intended Audience :: Science/Research",
+]
+dependencies = [
+  "Pillow>=10.1",
+  "pillow-heif>=0.16",
+  "pypdfium2>=4.20",
+  "anthropic>=2.0",
+  "openai>=2.0",
+]
+
+[project.urls]
+Homepage = "https://github.com/azurebao/copyist"
+
+[project.scripts]
+copyist = "copyist.cli:main"
+
+[tool.setuptools]
+packages = ["copyist", "copyist.static", "copyist.static.vendor"]
+
+[tool.setuptools.dynamic]
+version = { attr = "copyist.__version__" }
+
+[tool.setuptools.package-data]
+"copyist.static" = ["*"]
+"copyist.static.vendor" = ["*"]
