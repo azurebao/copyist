@@ -28,9 +28,20 @@ class Connectors(unittest.TestCase):
         self.assertIn("draft words", content[0]["text"])
         self.assertEqual(request["body"]["messages"][0]["role"], "system")
 
-    def test_local_server_needs_no_key(self):
+    def test_local_server_needs_no_key_and_does_not_think(self):
         settings = StubSettings(provider="openai", preset="ollama", base_url=self.service.url + "/v1", model="vision-a")
         self.assertTrue(llm.transcribe(settings, b"jpeg")["text"])
+        body = self.service.requests[-1]["body"]
+        self.assertEqual(body["reasoning_effort"], "none")
+        self.assertEqual(body["max_tokens"], llm.OPENAI_MAX_TOKENS)
+
+    def test_cloud_thinking_left_to_service_unless_chosen(self):
+        settings = StubSettings(provider="openai", preset="openrouter", base_url=self.service.url + "/v1", api_key="k", model="m")
+        llm.transcribe(settings, b"jpeg")
+        self.assertNotIn("reasoning_effort", self.service.requests[-1]["body"])
+        settings.data["reasoning"] = "low"
+        llm.transcribe(settings, b"jpeg")
+        self.assertEqual(self.service.requests[-1]["body"]["reasoning_effort"], "low")
 
     def test_anthropic_request_with_effort_and_fallback(self):
         settings = StubSettings(provider="anthropic", preset="anthropic", base_url=self.service.url,

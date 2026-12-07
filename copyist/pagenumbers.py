@@ -249,13 +249,37 @@ def detect(image):
     return {"algorithm": ALGORITHM, "status": status, "candidates": candidates[:8]}
 
 
+RUNNING_HEAD = re.compile(r"^\s*(?:([1-9][0-9]{0,2})\s+(\D{3,80})|(\D{3,80}?)\s+([1-9][0-9]{0,2}))\s*$")
+
+
+def running_head(line):
+    """'EIGHTEENTH ANNUAL REPORT 9' or '10 BUREAU OF SCIENCE' -> the number.
+
+    Books often print the page number at the outer end of a capitalised running head.
+    """
+    match = RUNNING_HEAD.match(line or "")
+    if not match:
+        return None
+    number = match.group(1) or match.group(4)
+    words = (match.group(2) or match.group(3)).strip()
+    letters = [c for c in words if c.isalpha()]
+    if len(words.split()) > 8 or len(letters) < 3 or sum(c.isupper() for c in letters) < .8 * len(letters):
+        return None
+    return number
+
+
 def from_text(text):
-    """A page number written on its own line at the top or bottom of a transcription."""
+    """A page number at the top or bottom of a transcription: on its own line, or
+    at the end of a capitalised running head."""
     lines = [line for line in (text or "").splitlines() if line.strip()]
     for line in lines[:2] + lines[-2:]:
         match = TEXT_LINE.match(line)
         if match:
             return match.group(1)
+    for line in lines[:1] + lines[-1:]:
+        number = running_head(line)
+        if number:
+            return number
     return None
 
 

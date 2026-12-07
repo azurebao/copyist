@@ -30,6 +30,10 @@ class Text(unittest.TestCase):
         self.assertEqual(pagenumbers.from_text("第5页\n正文"), "5")
         self.assertIsNone(pagenumbers.from_text("1. Shelving\nBody\nmore\n2. Lighting\nend"))
         self.assertIsNone(pagenumbers.from_text("In 1923 the committee met"))
+        self.assertEqual(pagenumbers.from_text("EIGHTEENTH ANNUAL REPORT 9\n\nfact that all"), "9")
+        self.assertEqual(pagenumbers.from_text("10 BUREAU OF SCIENCE\nbody"), "10")
+        self.assertIsNone(pagenumbers.from_text("1 The committee met on Tuesday\nbody"))
+        self.assertIsNone(pagenumbers.from_text("Act No. 2785\nbody"))
 
     def test_number_line(self):
         self.assertEqual(pagenumbers.number_line("-12-"), ("12", "styled"))

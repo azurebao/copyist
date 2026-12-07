@@ -128,6 +128,17 @@ The box below the patterns shows what each one finds as you type.
 
 To use a catalogue, open **Library → Catalogue** and import a CSV with a `reference` column. A column named `call number`, `shelfmark` or `档号` also works. `title`, `date` and `description` columns are optional. Ranges such as `MS/12/1-MS/12/9` or `HO 45/1-40` are understood. Pages with a confirmed reference then show the catalogue title. Pages without one get suggestions, from a reference printed on the page or from words they share with catalogue entries.
 
+## Current limitations and plans
+
+This is an early version. The whole workflow works (read, check, store in the library, export), but some material is not handled well yet:
+
+- **Chinese, Japanese and other non-Latin scripts, vertical text and handwriting.** Tesseract reads these poorly, so Chinese recognition is not yet good enough without a model. Read such pages with a model: a cloud service, or one running on your computer in LM Studio or Ollama. Better built-in Chinese recognition, for example with [PaddleOCR](https://github.com/PaddlePaddle/PaddleOCR), is the next planned step.
+- **Page numbers** are found when printed on their own in the top or bottom margin, or at the end of a capitalised running head ("ANNUAL REPORT 9"). Numbers elsewhere need to be typed in.
+- **Complex layouts.** Columns, tables, and several documents photographed together come out in Tesseract's reading order. Check them carefully, or use a model.
+- **Local models are slow.** A model running on your own computer can take a minute or more per page.
+
+Problems and suggestions are welcome as GitHub issues.
+
 ## Update and uninstall
 
 To update, run the install command again.

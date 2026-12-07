@@ -23,6 +23,8 @@ FALLBACK_BETA = "server-side-fallback-2026-07-01"
 # Claude models that accept output_config.effort.
 CLAUDE_EFFORT = re.compile(r"^claude-(fable|mythos|opus-5|opus-4-[5-8]|sonnet-5|sonnet-4-6|haiku-5)")
 CLAUDE_MAX_TOKENS = 64000
+# Other services: a cap keeps a model that starts repeating itself from running for many minutes.
+OPENAI_MAX_TOKENS = 16000
 
 
 class ModelError(RuntimeError):
@@ -125,8 +127,14 @@ def _openai_client(settings):
 def _openai(settings, jpeg, system, user_text):
     client = _openai_client(settings)
     data_url = "data:image/jpeg;base64," + base64.standard_b64encode(jpeg).decode("ascii")
+    # OpenAI's own reasoning models accept only max_completion_tokens; other services expect max_tokens.
+    limit = ({"max_completion_tokens": OPENAI_MAX_TOKENS} if "api.openai.com" in (settings.get("base_url") or "")
+             else {"max_tokens": OPENAI_MAX_TOKENS})
+    effort = reasoning_effort(settings)
+    if effort:
+        limit["reasoning_effort"] = effort
     response = client.chat.completions.create(
-        model=settings.get("model"),
+        model=settings.get("model"), **limit,
         messages=[{"role": "system", "content": system},
                   {"role": "user", "content": [{"type": "text", "text": user_text},
                                                {"type": "image_url", "image_url": {"url": data_url}}]}])
@@ -138,11 +146,26 @@ def _openai(settings, jpeg, system, user_text):
     text = choice.message.content or ""
     if isinstance(text, list):  # a few services return content parts
         text = "".join(part.get("text", "") for part in text if isinstance(part, dict))
+    if not text.strip() and choice.finish_reason == "length":
+        raise ModelError("The model used up its length limit before answering, probably by thinking at length. "
+                         "In Settings, set its thinking to none or low, or choose another model.")
     usage = getattr(response, "usage", None)
     return {"text": text, "model": response.model or settings.get("model"),
             "truncated": choice.finish_reason == "length",
             "usage": {"input_tokens": getattr(usage, "prompt_tokens", None),
                       "output_tokens": getattr(usage, "completion_tokens", None)}}
+
+
+def reasoning_effort(settings):
+    """The reasoning_effort to send, or None to leave it to the service.
+
+    Transcribing is reading, not reasoning: local models that think first can spend many
+    minutes before writing a word, so "auto" turns thinking off for local servers.
+    """
+    choice = settings.get("reasoning") or "auto"
+    if choice == "auto":
+        return "none" if settings.get("preset") in ("lmstudio", "ollama") else None
+    return None if choice == "service" else choice
 
 
 def list_models(settings):

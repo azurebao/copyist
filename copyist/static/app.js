@@ -750,6 +750,8 @@ function viewSettings() {
       try { await saveModel(); const data = await api('/api/model/list', {}); modelList.replaceChildren(...data.models.map(m => h('option', { value: m })));
         toast(t('set.modelsLoaded', data.models.length)); model.focus(); } catch (e) { fail(e); } } })), t('set.modelHelp'));
   const effortField = field(t('set.effort'), effort, t('set.effortHelp'));
+  const reasoning = h('select', {}, ['auto', 'service', 'none', 'low', 'medium', 'high'].map(r => h('option', { value: r, text: t('reasoning.' + r), selected: r === (st.reasoning || 'auto') })));
+  const reasoningField = field(t('set.reasoning'), reasoning, t('set.reasoningHelp'));
   const privacy = h('div', { class: 'notice' });
   function refresh() {
     const p = presets.find(x => x.id === presetSel.value);
@@ -758,6 +760,7 @@ function viewSettings() {
     keyField.classList.toggle('hidden', none || p.local);
     modelField.classList.toggle('hidden', none);
     effortField.classList.toggle('hidden', p.provider !== 'anthropic');
+    reasoningField.classList.toggle('hidden', p.provider !== 'openai');
     privacy.textContent = none ? t('set.privacyNone') : p.local ? t('set.privacyLocal') : t('set.privacyCloud');
     privacy.className = 'notice' + (none || p.local ? ' ok' : '');
   }
@@ -767,7 +770,7 @@ function viewSettings() {
     refresh();
   });
   async function saveModel(extra = {}) {
-    const changes = { preset: presetSel.value, base_url: baseUrl.value.trim(), model: model.value.trim(), effort: effort.value, ...extra };
+    const changes = { preset: presetSel.value, base_url: baseUrl.value.trim(), model: model.value.trim(), effort: effort.value, reasoning: reasoning.value, ...extra };
     if (key.value.trim()) changes.api_key = key.value.trim();
     const data = await api('/api/settings', { changes });
     S.app.settings = data.settings; S.app.model_ready = data.model_ready;
@@ -776,7 +779,7 @@ function viewSettings() {
   }
   const modelCard = h('div', { class: 'card stack' }, h('h2', { text: t('set.modelTitle') }),
     h('p', { class: 'help', text: t('set.modelIntro') }),
-    field(t('set.service'), presetSel), urlField, keyField, modelField, effortField, privacy,
+    field(t('set.service'), presetSel), urlField, keyField, modelField, effortField, reasoningField, privacy,
     h('div', { class: 'row' },
       h('button', { class: 'btn primary', text: t('save'), onclick: () => saveModel().then(() => toast(t('set.saved'))).catch(fail) }),
       h('button', { class: 'btn', text: t('set.test'), onclick: async () => {

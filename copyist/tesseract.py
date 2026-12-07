@@ -353,7 +353,9 @@ def recognise(image, *, lang="eng", psm=3, rotation=None, strategy="guarded", ti
         reasons.append("No text recognised (the page is not thereby blank)")
     else:
         state = "draft"
-    if result["mean_engine_confidence"] is None or result["mean_engine_confidence"] < 85 or result["low_confidence_word_fraction"] > .1:
+    if state == "draft" and (result["mean_engine_confidence"] or 0) < 50:
+        reasons.append("Tesseract read this page poorly (handwriting, a non-Latin script or vertical text?), read it with a model")
+    elif result["mean_engine_confidence"] is None or result["mean_engine_confidence"] < 85 or result["low_confidence_word_fraction"] > .1:
         reasons.append("Low-confidence text, check against the image")
     if probes:
         values = sorted((p["score"] for p in probes), reverse=True)

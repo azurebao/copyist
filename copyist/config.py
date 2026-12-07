@@ -56,6 +56,7 @@ DEFAULTS = {
     "api_key": "",
     "model": "",
     "effort": "medium",          # Claude only: low | medium | high | xhigh | max
+    "reasoning": "auto",         # other services: auto | service | none | low | medium | high
     "mode": "both",              # tesseract | model | both
     "languages": ["eng"],
     "max_image_side": 2000,
@@ -69,6 +70,7 @@ DEFAULTS = {
 }
 MODES = ("tesseract", "model", "both")
 EFFORTS = ("low", "medium", "high", "xhigh", "max")
+REASONING = ("auto", "service", "none", "low", "medium", "high")
 
 
 def config_dir() -> Path:
@@ -174,6 +176,10 @@ def validate(changes: dict, current: dict) -> dict:
         elif key == "mode":
             if value not in MODES:
                 raise ValueError("Unknown mode")
+            out[key] = value
+        elif key == "reasoning":
+            if value not in REASONING:
+                raise ValueError("Unknown thinking setting")
             out[key] = value
         elif key == "effort":
             if value not in EFFORTS:

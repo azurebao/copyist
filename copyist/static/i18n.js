@@ -3,6 +3,9 @@
 window.I18N = (() => {
   const en = {
     'table.pageNumber': 'Page no.',
+    'set.reasoning': 'Thinking', 'set.reasoningHelp': 'Some models think before answering. For reading a page this is rarely needed and can take minutes, especially on your own computer.',
+    'reasoning.auto': 'Automatic (off for models on this computer)', 'reasoning.service': 'As the service decides', 'reasoning.none': 'Off',
+    'reasoning.low': 'A little', 'reasoning.medium': 'Medium', 'reasoning.high': 'A lot',
     'welcome.placeholderWin': 'Folder path, e.g. C:\\Users\\me\\Archive photos',
     'lang.add': 'Add an OCR language', 'lang.download': 'Download', 'lang.downloading': 'Downloading…', 'lang.downloaded': '{0} is ready',
     'lang.addHelp': 'Downloads the language model from the Tesseract project on GitHub (a few MB) and keeps it with Copyist\'s settings. Nothing else is sent.',
@@ -103,6 +106,9 @@ window.I18N = (() => {
   };
   const zh = {
     'table.pageNumber': '页码',
+    'set.reasoning': '思考程度', 'set.reasoningHelp': '有些模型会先思考再回答。读一页文字通常用不着，而且可能要好几分钟，在自己电脑上跑时尤其如此。',
+    'reasoning.auto': '自动（本机模型不思考）', 'reasoning.service': '由服务决定', 'reasoning.none': '不思考',
+    'reasoning.low': '少量', 'reasoning.medium': '中等', 'reasoning.high': '充分',
     'welcome.placeholderWin': '文件夹路径，例如 C:\\Users\\me\\档案照片',
     'lang.add': '添加识别语言', 'lang.download': '下载', 'lang.downloading': '正在下载…', 'lang.downloaded': '{0} 可以用了',
     'lang.addHelp': '从 GitHub 上的 Tesseract 项目下载语言模型（几 MB），和 Copyist 的设置放在一起。不会发送任何其他东西。',
@@ -230,6 +236,7 @@ window.I18N = (() => {
     'No text recognised (the page is not thereby blank)': '没有识别出文字（不一定是空白页）',
     'No text recognised': '没有识别出文字',
     'Low-confidence text, check against the image': '有把握度低的文字，请对照原图',
+    'Tesseract read this page poorly (handwriting, a non-Latin script or vertical text?), read it with a model': 'Tesseract 读这一页读得很差（可能是手写、中文等非拉丁文字或竖排），请用模型来读',
     'Orientation evidence is weak': '页面方向判断依据不足，请留意是否转对了',
     'Straightening was rejected, check the page geometry': '没有采用拉直，请检查页面是否倾斜或变形',
     "The model's answer was cut off at its length limit": '模型的回答因长度上限被截断',
@@ -253,6 +260,7 @@ window.I18N = (() => {
     'Choose at least one OCR language': '至少选择一种识别语言。',
     'That result is not available': '这个结果已经没有了。',
     'Unknown OCR language': '不认识这种识别语言。',
+    'The model used up its length limit before answering, probably by thinking at length. In Settings, set its thinking to none or low, or choose another model.': '模型还没开始回答就用完了长度上限，可能是想得太久。请在「设置」里把思考程度调成「不思考」或「少量」，或者换一个模型。',
     'A page number may contain only digits, letters (e.g. 12a, xiv) and dashes': '页码只能包含数字、字母（如 12a、xiv）和连字符。',
   };
   const serverPrefixZh = [
