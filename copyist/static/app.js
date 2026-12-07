@@ -174,6 +174,7 @@ async function startRun(ids, mode, extra = {}) {
 // ---------------------------------------------------------------- router
 function currentView() { return location.hash.replace(/^#\/?/, '').split('/')[0] || 'read'; }
 async function route() {
+  if (!S.app) return;  // still starting: the start-up code routes once the settings have loaded
   const parts = location.hash.replace(/^#\/?/, '').split('/');
   const view = parts[0] || 'read';
   const arg = parts.length > 1 ? decodeURIComponent(parts.slice(1).join('/')) : null;
@@ -560,7 +561,8 @@ async function viewCheck(id) {
   renderPageNumber();
 
   const reasons = [...(item.tesseract?.review_reasons || []), ...item.warnings.filter(w => !(item.tesseract?.review_reasons || []).includes(w))];
-  const lowWords = item.tesseract?.low_confidence_words || [];
+  // Only useful when the transcription is Tesseract's own reading.
+  const lowWords = item.fields.engine === 'tesseract' ? (item.tesseract?.low_confidence_words || []) : [];
   const s = item.summary;
   const rereadMenu = h('div', { class: 'items hidden' },
     ...[['both', null], ['model', null], ['tesseract', null], ['both', 90], ['both', 180], ['both', 270]]
