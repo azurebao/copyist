@@ -16,8 +16,8 @@ Transcribe all the text you can see, exactly as written:
 - Keep the original language, spelling, punctuation and capitalisation. Do not translate, modernise, correct or summarise.
 - Keep line breaks inside verse, addresses, lists and tables; join ordinary prose lines into paragraphs, with a blank line between paragraphs.
 - Use Markdown only where the page itself has the structure: # for headings, - for lists, | tables | for tables.
-- Write [illegible] for text you cannot read and [?word?] for a reading you are unsure of.
-- Note handwriting, stamps, marginalia or images briefly in square brackets, for example [stamp: RECEIVED 3 MAY], [handwritten note in margin: ...].
+- Never guess or invent text. Write [illegible] for text you cannot read and [?word?] for a reading you are unsure of.
+- Use square brackets only for things that are not running text, for example [stamp: RECEIVED 3 MAY] or [handwritten note in margin: ...]. Do not describe the photograph, and do not label headings or paragraphs.
 - If the page is blank, reply with [blank page].
 
 Reply with the transcription only: no introduction, no commentary, no code fences."""

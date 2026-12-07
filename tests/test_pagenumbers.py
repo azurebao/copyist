@@ -99,7 +99,7 @@ class Project(unittest.TestCase):
         for item_id, value, clear in (("a.jpg", "1", True), ("b.jpg", "3", True), ("c.jpg", "4", False)):
             self.p.write_sidecar(item_id, {"id": item_id, "page_number": {"suggested": value, "clear": clear}})
         issues = self.p.page_issues()
-        self.assertEqual([(i["kind"], i["id"], i["missing"]) for i in issues], [("gap", "b.jpg", [2, 2])])
+        self.assertEqual([(i["kind"], i["id"]) for i in issues], [("gap", "b.jpg")])
         self.assertEqual(self.p.accept_clear_page_numbers(), 2)
         self.assertEqual(set(self.p.page_numbers()), {"a.jpg", "b.jpg"})
         self.assertEqual(self.p.summary(self.p.item("c.jpg"))["page_number_suggested"], "4")

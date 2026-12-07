@@ -46,9 +46,15 @@ def process(project, item_id, settings, *, mode=None, languages=None, rotation=N
 
     model = None
     if mode in ("model", "both"):
-        draft = tess.get("text") if tess and tess.get("status") == "draft" else None
+        # Use Tesseract's turned and straightened page, and its draft, only when Tesseract read the page
+        # well. On handwriting or an unfamiliar script its orientation guess can be upside down and its
+        # draft is noise, which leads a model astray.
+        trusted = bool(tess and tess.get("status") == "draft" and (tess.get("mean_engine_confidence") or 0) >= 60
+                       and "Orientation evidence is weak" not in (tess.get("review_reasons") or []))
+        draft = tess.get("text") if trusted else None
+        page_image = oriented if trusted else (image.rotate(-int(rotation), expand=True) if rotation else image)
         try:
-            jpeg = images.jpeg_bytes(oriented, int(settings.get("max_image_side") or 2000))
+            jpeg = images.jpeg_bytes(page_image, int(settings.get("max_image_side") or 2000))
             model = llm.transcribe(settings, jpeg, draft)
         except llm.ModelError as exc:
             errors.append(f"Model: {exc}")
@@ -79,7 +85,7 @@ def process(project, item_id, settings, *, mode=None, languages=None, rotation=N
     if model and model.get("truncated"):
         side["warnings"].append("The model's answer was cut off at its length limit")
 
-    side["page_number"] = _page_number(project, item_id, settings, oriented, text)
+    side["page_number"] = _page_number(project, item_id, settings, oriented, text, tess_text if model_text else None)
 
     engine = "+".join(x for x, used in (("tesseract", bool(tess_text)), ("model", bool(model_text))) if used)
     fields = {"engine": engine, "model": model.get("model") if model_text else None,
@@ -120,7 +126,7 @@ def _fail(project, item_id, side, previous, state, message):
     return project.summary(project.item(item_id))
 
 
-def _page_number(project, item_id, settings, oriented, text):
+def _page_number(project, item_id, settings, oriented, text, second_text=None):
     """Suggest the printed page number, keeping small pictures of what was read."""
     detected = None
     if settings.get("detect_page_numbers") and tesseract.find_tesseract():
@@ -134,4 +140,6 @@ def _page_number(project, item_id, settings, oriented, text):
             candidate["witness"] = name
     from_text = pagenumbers.from_text(text)
     value, clear = pagenumbers.suggestion(detected, from_text)
+    if from_text and not clear and second_text and pagenumbers.from_text(second_text) == from_text and value == from_text:
+        clear = True  # Tesseract and the model, reading independently, found the same number
     return {"detected": detected, "from_text": from_text, "suggested": value, "clear": clear}

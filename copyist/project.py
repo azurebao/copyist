@@ -376,11 +376,10 @@ class Project:
         return len(values)
 
     def page_issues(self, rows=None):
-        """Gaps and repeats, from confirmed numbers and clear suggestions."""
+        """Gaps and repeats, from confirmed numbers and, where there are none, suggestions."""
         rows = rows if rows is not None else self.summaries()
         return pagenumbers.sequence_issues([
-            {"id": r["id"], "reference": r["reference"],
-             "page_number": r["page_number"] or (r["page_number_suggested"] if r["page_number_clear"] else None)}
+            {"id": r["id"], "reference": r["reference"], "page_number": r["page_number"] or r["page_number_suggested"]}
             for r in rows])
 
     def catalogue(self):
